@@ -44,7 +44,8 @@ const Sync={
   etat(t,k){window.dispatchEvent(new CustomEvent('negoce-sync',{detail:{t,k}}))},
   gis(){if(window.google&&google.accounts&&google.accounts.oauth2)return Promise.resolve();
     return new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.onload=ok;s.onerror=()=>ko(new Error('Google est injoignable (hors ligne ?)'));document.head.appendChild(s)})},
-  async relier(){await this.gis();
+  relier(){if(this.enCours)return this.enCours;this.enCours=this.relier0().finally(()=>{this.enCours=null});return this.enCours},
+  async relier0(){await this.gis();
     await new Promise((ok,ko)=>{const tc=google.accounts.oauth2.initTokenClient({client_id:this.cid(),scope:this.SCOPE,
       callback:r=>{if(r.error)return ko(new Error(r.error_description||r.error));this.token=r.access_token;this.exp=Date.now()+((+r.expires_in||3600)-120)*1000;
         try{localStorage.setItem(K('tok'),JSON.stringify({token:this.token,exp:this.exp}))}catch(e){}localStorage.setItem(K('relie'),'1');ok()},
@@ -87,6 +88,10 @@ const Sync={
 window.NegoceSync=Sync;
 const pret=(async()=>{try{const e=await idb.get('etat');if(e&&typeof e==='object')for(const c of COLS)D[c]=e[c]||{}}catch(e){}
   Sync.restaurer();if(Sync.relie())setTimeout(()=>Sync.sync(),300);
+  /* reconnexion automatique (comme Ma Cave) : si l'accès Google a expiré, le premier toucher n'importe où le renouvelle, sans rien demander */
+  if(Sync.relie())Sync.gis().catch(()=>{});let essai=0;
+  document.addEventListener('click',()=>{if(!Sync.relie()||Sync.valide()||Sync.enCours||Date.now()-essai<120000)return;essai=Date.now();
+    Sync.relier().catch(()=>Sync.etat('Toucher pour reconnecter','err'))},true);
   addEventListener('online',()=>Sync.sync());document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')Sync.sync()});})();
 /* même porte d'entrée que dans Claude : await claude.use('db') */
 window.claude={use:async n=>{if(n!=='db')return null;await pret;return db}};
