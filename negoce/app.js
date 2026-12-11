@@ -38,10 +38,12 @@ const strip=o=>{if(!o)return null;const {id,...r}=o;return r};
 /* ---------- calculs ---------- */
 /* une ligne de vente : au carton (q cartons × pv) ou à la bouteille (bt bouteilles × pvb) ; le coût reste celui du carton (pa) */
 const estB=l=>l.u==='b';
-const btL=l=>estB(l)?(+l.bt||0):(+l.q||0)*(+l.b||6);
-const lt=l=>{const b=+l.b||6;if(estB(l)){const bt=+l.bt||0;return{q:bt/b,v:bt*(+l.pvb||0),a:bt*(+l.pa||0)/b}}const q=+l.q||0;return{q,v:q*(+l.pv||0),a:q*(+l.pa||0)}};
+const aBt=l=>l.bt!=null&&l.bt!==''&&!isNaN(+l.bt);
+const btL=l=>estB(l)?(+l.bt||0):aBt(l)?+l.bt:(+l.q||0)*(+l.b||6);
+/* saisie en bouteilles (au carton) : le montant se calcule en bouteilles exactes, jamais sur un carton arrondi (4 blles à 90 € le carton = 60 €, pas 60,30 €) */
+const lt=l=>{const b=+l.b||6;if(estB(l)){const bt=+l.bt||0;return{q:bt/b,v:bt*(+l.pvb||0),a:bt*(+l.pa||0)/b}}if(aBt(l)){const bt=+l.bt;return{q:bt/b,v:bt*(+l.pv||0)/b,a:bt*(+l.pa||0)/b}}const q=+l.q||0;return{q,v:q*(+l.pv||0),a:q*(+l.pa||0)}};
 const totV=v=>{let ve=0,a=0,q=0;for(const l of v.lignes||[]){const t=lt(l);q+=t.q;ve+=t.v;a+=t.a}return{v:r2(ve),a:r2(a),m:r2(ve-a),q:r2(q)}};
-const totA=x=>{let a=0,q=0;for(const l of x.lignes||[]){q+=+l.q||0;a+=(+l.q||0)*(+l.pa||0)}return{a:r2(a),q:r2(q)}};
+const totA=x=>{let a=0,q=0;for(const l of x.lignes||[]){const t=lt(l);q+=t.q;a+=t.a}return{a:r2(a),q:r2(q)}};
 const tri=L=>L.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.cree||'').localeCompare(a.cree||''));
 function statsMois(k){let v=0,a=0,q=0,n=0;const cl=new Set();for(const x of N.ventes)if((x.date||'').slice(0,7)===k){const t=totV(x);v+=t.v;a+=t.a;q+=t.q;n++;cl.add(up(x.client))}
   let ach=0;for(const x of N.achats)if((x.date||'').slice(0,7)===k)ach+=totA(x).a;
@@ -125,8 +127,8 @@ function formCmd(z,f){const V=f.t==='vente';
      ${estB(l)?`<div class="f3" style="margin-top:8px"><div><label>Bouteilles</label><div class="q"><button type="button" data-d="-1" aria-label="Une bouteille de moins">−</button><input data-k="bt" inputmode="decimal" value="${nb(l.bt)}" aria-label="Bouteilles"><button type="button" data-d="1" aria-label="Une bouteille de plus">+</button></div></div>
       <div><label>Prix vente bouteille</label><input data-k="pvb" inputmode="decimal" value="${l.pvb??''}"></div>
       <div><label>Coût carton TTC</label><input data-k="pa" inputmode="decimal" value="${l.pa??''}"></div></div>`
-     :`<div class="f3" style="margin-top:8px"><div><label>Cartons</label><div class="q"><button type="button" data-d="-1" aria-label="Un carton de moins">−</button><input data-k="q" inputmode="decimal" value="${nb(l.q)}" aria-label="Cartons"><button type="button" data-d="1" aria-label="Un carton de plus">+</button></div></div>
-      ${V?'':`<div><label>Bouteilles</label><input data-k="btc" inputmode="decimal" value="${nb(r2((+l.q||0)*(+l.b||6)))}" aria-label="Bouteilles"></div>`}
+     :`<div class="f3" style="margin-top:8px"><div><label>Cartons</label><div class="q"><button type="button" data-d="-1" aria-label="Un carton de moins">−</button><input data-k="q" inputmode="decimal" value="${nb(r2(l.q))}" aria-label="Cartons"><button type="button" data-d="1" aria-label="Un carton de plus">+</button></div></div>
+      ${V?'':`<div><label>Bouteilles</label><input data-k="btc" inputmode="decimal" value="${nb(aBt(l)?+l.bt:r2((+l.q||0)*(+l.b||6)))}" aria-label="Bouteilles"></div>`}
       ${V?`<div><label>Prix vente carton</label><input data-k="pv" inputmode="decimal" value="${l.pv??''}"></div>`:''}
       <div><label>Coût carton TTC</label><input data-k="pa" inputmode="decimal" value="${l.pa??''}"></div></div>`}
      <div class="m" data-s="${i}" style="margin-top:6px">${ligneTxt(l,V)}</div></div>`).join('')}</div>
@@ -146,19 +148,19 @@ function formCmd(z,f){const V=f.t==='vente';
           if(e.type==='change'||e.type==='input'&&inp.value===joli(w.nom)+(w.mill?' '+w.mill:'')){if(V&&l.pv==null&&w.pv!=null)l.pv=+w.pv;if(V&&estB(l)&&l.pvb==null&&w.pv!=null)l.pvb=r2(w.pv/(+w.b||6));if(l.pa==null&&w.pa!=null)l.pa=+w.pa;
             const pvb=box.querySelector('[data-k=pvb]');if(pvb&&!pvb.value&&l.pvb!=null)pvb.value=l.pvb;const pv=box.querySelector('[data-k=pv]'),pa=box.querySelector('[data-k=pa]');if(pv&&!pv.value&&l.pv!=null)pv.value=l.pv;if(pa&&!pa.value&&l.pa!=null)pa.value=l.pa}}
         else{delete l.vinId;const mm=/\s((?:19|20)\d\d)$/.exec(l.vin);l.mill=mm?mm[1]:'';if(mm)l.vin=l.vin.slice(0,mm.index)}}
-      else if(k==='btc'){const b=num(inp.value);l.q=b==null?0:r2(b/(+l.b||6));box.querySelector('[data-k=q]').value=nb(l.q)}
+      else if(k==='btc'){const b=num(inp.value);if(b==null){delete l.bt;l.q=0}else{l.bt=b;l.q=b/(+l.b||6)}box.querySelector('[data-k=q]').value=nb(r2(l.q))}
       else if(k==='bt'){l.bt=num(inp.value)??0}
-      else if(k==='q'){l.q=num(inp.value)??0;const c=box.querySelector('[data-k=btc]');if(c)c.value=nb(r2(l.q*(+l.b||6)))}
+      else if(k==='q'){if(inp.value!==nb(r2(l.q))){l.q=num(inp.value)??0;delete l.bt}const c=box.querySelector('[data-k=btc]');if(c)c.value=nb(r2(l.q*(+l.b||6)))}
       else l[k]=num(inp.value);maj()});
-    box.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{if(estB(l)){l.bt=Math.max(0,r2((+l.bt||0)+ +b.dataset.d));box.querySelector('[data-k=bt]').value=nb(l.bt)}else{l.q=Math.max(0,r2((+l.q||0)+ +b.dataset.d));box.querySelector('[data-k=q]').value=nb(l.q);const c=box.querySelector('[data-k=btc]');if(c)c.value=nb(r2(l.q*(+l.b||6)))}maj()});
-    box.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{lire();const bb=+l.b||6;if(b.dataset.u==='b'&&!estB(l)){l.u='b';l.bt=r2((+l.q||0)*bb)||1;if(l.pvb==null){const w=l.vinId&&trouve('vins',l.vinId);l.pvb=l.pv!=null?r2(l.pv/bb):(w?.pv?r2(w.pv/bb):null)}}
-      else if(b.dataset.u==='c'&&estB(l)){delete l.u;l.q=r2((+l.bt||0)/bb)||1}formCmd(z,f)})});
+    box.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{if(estB(l)){l.bt=Math.max(0,r2((+l.bt||0)+ +b.dataset.d));box.querySelector('[data-k=bt]').value=nb(l.bt)}else{l.q=Math.max(0,r2((+l.q||0)+ +b.dataset.d));delete l.bt;box.querySelector('[data-k=q]').value=nb(l.q);const c=box.querySelector('[data-k=btc]');if(c)c.value=nb(r2(l.q*(+l.b||6)))}maj()});
+    box.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{lire();const bb=+l.b||6;if(b.dataset.u==='b'&&!estB(l)){l.u='b';l.bt=(aBt(l)?r2(+l.bt):r2((+l.q||0)*bb))||1;if(l.pvb==null){const w=l.vinId&&trouve('vins',l.vinId);l.pvb=l.pv!=null?r2(l.pv/bb):(w?.pv?r2(w.pv/bb):null)}}
+      else if(b.dataset.u==='c'&&estB(l)){delete l.u;const bt=+l.bt||0;if(bt)l.q=bt/bb;else{delete l.bt;l.q=1}}formCmd(z,f)})});
   z.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{lire();f.lignes.splice(+b.dataset.rm,1);formCmd(z,f)});
   $('#fAdd').onclick=()=>{lire();f.lignes.push(V?{vin:'',q:1,b:6,pv:null,pa:null}:{vin:'',q:1,b:6,pa:null});formCmd(z,f);z.querySelectorAll('#fL input[data-k=vin]')[f.lignes.length-1]?.focus()};
   $('#fX').onclick=async()=>{lire();const vide=!f.id&&!f.lignes.some(l=>l.vin);if(vide||await demander('Fermer sans enregistrer ?',{ok:'Fermer',non:'Continuer la saisie'}))history.back()};
   $('#fDel')?.addEventListener('click',()=>supprimer(f.t,trouve(f.t==='vente'?'ventes':'achats',f.id)));
   $('#fOk').onclick=async e=>{if(occupe)return;lire();const b=e.currentTarget;
-    const L=f.lignes.filter(l=>String(l.vin||'').trim()&&(estB(l)?(+l.bt||0):(+l.q||0))>0).map(l=>{const o={vin:String(l.vin).trim(),mill:String(l.mill||''),q:estB(l)?r2((+l.bt)/(+l.b||6)):r2(+l.q),b:+l.b||6,pa:l.pa==null?null:+l.pa};if(V&&estB(l)){o.u='b';o.bt=r2(+l.bt);o.pvb=l.pvb==null?null:+l.pvb}else if(V)o.pv=l.pv==null?null:+l.pv;if(l.vinId)o.vinId=l.vinId;return o});
+    const L=f.lignes.filter(l=>String(l.vin||'').trim()&&(estB(l)?(+l.bt||0):(+l.q||0))>0).map(l=>{const o={vin:String(l.vin).trim(),mill:String(l.mill||''),q:estB(l)?r2((+l.bt)/(+l.b||6)):aBt(l)?(+l.bt)/(+l.b||6):r2(+l.q),b:+l.b||6,pa:l.pa==null?null:+l.pa};if(V&&estB(l)){o.u='b';o.bt=r2(+l.bt);o.pvb=l.pvb==null?null:+l.pvb}else{if(aBt(l))o.bt=r2(+l.bt);if(V)o.pv=l.pv==null?null:+l.pv}if(l.vinId)o.vinId=l.vinId;return o});
     if(!(V?f.client:f.fournisseur)){toast(V?'Indiquez le client':'Indiquez le fournisseur');$('#fT').focus();return}
     if(!f.date){toast('Indiquez la date');return}
     if(!L.length){toast('Ajoutez au moins un vin avec un nombre de cartons');return}
@@ -252,7 +254,7 @@ function barre(){$('#nB').innerHTML=TABS.map(([k,i,t])=>`<button data-v="${k}" a
 function go(v){vue=v;barre();rendre();scrollTo(0,0)}
 function carteEv(t,x){const V=t==='vente',T=V?totV(x):totA(x);
   return `<div class="ev" data-e="${t}:${esc(x.id)}"><div><div class="t">${esc(V?x.client:x.fournisseur)} <span class="m">· ${fd(x.date)}</span></div>
-   <div class="d">${(x.lignes||[]).map(l=>`<div>${estB(l)?`${plur(l.bt,'blle')}`:nb(l.q)+' ×'} ${esc(joli(l.vin))}${l.mill?' '+esc(l.mill):''} <span style="white-space:nowrap">· ${V?(estB(l)?eur(l.pvb)+' la blle':eur(l.pv)+' le carton'):eur(l.pa)+' le carton'}</span></div>`).join('')}</div></div>
+   <div class="d">${(x.lignes||[]).map(l=>`<div>${estB(l)||aBt(l)?`${plur(l.bt,'blle')}`:nb(l.q)+' ×'} ${esc(joli(l.vin))}${l.mill?' '+esc(l.mill):''} <span style="white-space:nowrap">· ${V?(estB(l)?eur(l.pvb)+' la blle':eur(l.pv)+' le carton'):eur(l.pa)+' le carton'}</span></div>`).join('')}</div></div>
    <div class="s">${eur(V?T.v:T.a)}${V?`<div class="m pos" style="font-weight:400">+${eur(T.m)}</div>`:''}<button class="pill ${x.paye===false?'ko':'ok'}" data-p="${t}:${esc(x.id)}">${x.paye===false?'● À '+(V?'encaisser':'régler'):'✓ Payé'}</button></div></div>`}
 function lierEv(z){z.querySelectorAll('[data-p]').forEach(b=>b.onclick=e=>{e.stopPropagation();const [t,id]=b.dataset.p.split(':');const x=trouve(t==='vente'?'ventes':'achats',id);if(x)basculerPaye(t,x)});
   z.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{const [t,id]=b.dataset.e.split(':');const x=trouve(t==='vente'?'ventes':'achats',id);if(x)modifier(t,x)})}
