@@ -43,9 +43,9 @@ const Sync={
     if(!this.valide()&&this.emprunter()){ls.set('relie','1');await this.sync();if(this.valide())return}
     await this.gis();
     await new Promise((ok,ko)=>{const c=google.accounts.oauth2.initTokenClient({client_id:this.CID,scope:this.SCOPE,
-      callback:r=>{if(r.error)return ko(new Error('Google a refusé l’accès ('+r.error+'). Choisis le même compte que pour Ma Cave et coche les cases demandées.'));this.token=r.access_token;this.exp=Date.now()+((+r.expires_in||3600)-120)*1000;ls.set('tok',JSON.stringify({token:this.token,exp:this.exp}));ls.set('relie','1');ok()},
-      error_callback:e=>ko(new Error(e?.type==='popup_closed'?'La fenêtre Google a été fermée avant la fin. Réessaie.':e?.type==='popup_failed_to_open'?'La fenêtre Google a été bloquée. Ouvre cette page dans Chrome, pas dans Claude, puis réessaie.':'Connexion Google impossible ('+(e?.type||'inconnu')+').'))});
-      c.requestAccessToken({prompt:this.relie()?'':'consent'})});
+      callback:r=>{if(r.error)return ko(new Error('Google a refusé ce compte ('+r.error+'). Recommence en choisissant le compte Gmail de Ma Cave, puis touche Continuer.'));this.token=r.access_token;this.exp=Date.now()+((+r.expires_in||3600)-120)*1000;ls.set('tok',JSON.stringify({token:this.token,exp:this.exp}));ls.set('relie','1');ok()},
+      error_callback:e=>ko(new Error(e?.type==='popup_closed'?'La fenêtre Google a été fermée avant la fin. Réessaie.':e?.type==='popup_failed_to_open'?'La fenêtre Google a été bloquée. Ouvre l’appli depuis Chrome, pas depuis Claude, puis réessaie.':'Connexion Google impossible ('+(e?.type||'inconnu')+').'))});
+      c.requestAccessToken({prompt:this.relie()?'':'select_account'})});
     await this.sync()},
   async api(u,o={}){const r=await fetch(u,{...o,headers:{...o.headers,Authorization:'Bearer '+this.token}});
     if(r.status===401){this.token=null;ls.del('tok');throw new Error('reconnecter')}

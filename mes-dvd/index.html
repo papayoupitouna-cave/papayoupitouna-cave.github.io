@@ -70,7 +70,7 @@ h3.l{font-size:26px;color:var(--gold);padding:24px 0 6px;border-bottom:1px solid
 #sug{display:grid;margin-top:6px;border:1px solid var(--line);border-radius:6px;overflow:hidden}#sug:empty{display:none}#sug button{border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left;font-weight:400;line-height:1.3}#sug b{font-weight:600}#sug small{display:block;color:var(--mute);font-size:14px}
 #pc{display:block;width:min(260px,72vw);margin:auto;touch-action:none;cursor:grab;border-radius:6px;background:#000;box-shadow:0 0 0 2px var(--gold)}#pd p{color:var(--mute);margin:0 0 12px}#pd label{margin-top:14px}#pz{padding:0;accent-color:var(--gold)}
 .src{font-size:14px;color:var(--mute);margin:40px 0 0;max-width:68ch}
-.empty{padding:44px 0;max-width:34em}.empty h2{font-size:32px;margin-bottom:8px}.empty p{margin:0 0 16px}
+.empty{padding:44px 0;max-width:34em}.empty h2{font-size:32px;margin-bottom:8px}.empty p{margin:0 0 16px}.empty ol{margin:0 0 20px;padding-left:22px}.empty li{margin-bottom:6px}
 .foot{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
 #bar{position:fixed;inset:auto 12px 12px;z-index:5;max-width:600px;margin:auto;background:#2a2028;color:#fff;border:1px solid #6b5a62;border-radius:8px;padding:8px 8px 8px 16px;display:flex;gap:8px;align-items:center}
 dialog #bar{position:sticky;inset:auto 0 0;margin:14px 0 0;max-width:none}#bar span{flex:1;overflow-wrap:anywhere}#undo{background:var(--gold);color:#1b1206;border:0}#bx{background:none;color:#fff;border:0;padding:8px 12px}
@@ -85,7 +85,7 @@ dialog #bar{position:sticky;inset:auto 0 0;margin:14px 0 0;max-width:none}#bar s
 <p id="info" role="status">Chargement de ta collection…</p>
 <div id="list"></div>
 <div class="foot"><button id="more" hidden>Afficher la suite</button></div>
-<p class="src">Notes AlloCiné sur 5, relevées en septembre 2026 pour tes premiers titres : moyenne des spectateurs (Public) et de la presse (Critique). Tu peux les changer dans chaque fiche. <span id="cs"></span></p>
+<p class="src">Notes AlloCiné sur 5, relevées en septembre 2026 pour tes premiers titres : moyenne des spectateurs (Public) et de la presse (Critique). Tu peux les changer dans chaque fiche. <span id="cs"></span> Version 3.</p>
 <div class="foot" id="foot" hidden><button id="bulk">Ajouter plusieurs titres</button><button id="save" hidden>Télécharger la sauvegarde</button><button id="catb">Catalogue de films</button><button id="trash">Corbeille</button></div>
 </main>
 <div id="bar" role="status" hidden><span id="bt"></span><button id="undo">Annuler</button><button id="bx" aria-label="Fermer le message">Fermer</button></div>
@@ -135,7 +135,7 @@ const norm=s=>String(s??"").replace(/œ/gi,"oe").replace(/æ/gi,"ae").normalize(
 const key=s=>{const n=norm(s);return n.replace(/^(le|la|les|l|un|une|the) (?=.)/,"")};
 const pl=(n,w)=>n.toLocaleString("fr-FR")+" "+w+(n>1?"s":"");
 const opts=(a,first)=>(first!=null?`<option value="">${first}</option>`:"")+a.map(x=>`<option>${esc(x)}</option>`).join("");
-let col=null,all=new Map(),ready=false,cur=null,last=null,max=200,dead=false,busy=false,snap=null,jaq=null,photos=new Map();
+let col=null,all=new Map(),ready=false,cur=null,last=null,max=200,dead=false,busy=false,snap=null,jaq=null,photos=new Map(),errD="";
 const live=()=>[...all.values()].filter(d=>!d.x),bin=()=>[...all.values()].filter(d=>d.x).sort((a,b)=>b.x-a.x);
 const fill=(id,d)=>({...d,id});
 // c : date d'ajout, x : date de mise à la corbeille, i : numéro AlloCiné, m : notes saisies à la main
@@ -206,7 +206,7 @@ function render(){
  $("cat").innerHTML=cat?`<button class="bk" data-go="accueil">‹ Toutes les catégories</button>`+band(V.c,`<span><h2>${V.c[1]}</h2><small>${pl(L.filter(d=>catOf(d)===V.c[0]).length,"titre")}</small></span>`):"";
  if(!dead)$("info").textContent=!home&&!cat&&L.length&&(q||g||s)&&R.length?pl(R.length,"titre")+(R.length>1?" trouvés":" trouvé"):"";
  let h="",pre=null;
- if(!L.length&&!q&&!MesDVD.Sync.relie())h=`<div class="empty"><h2>Retrouve ta collection</h2><p>Relie ton Google Drive une seule fois sur cet appareil. Ta liste arrive toute seule.</p><button class="pri" data-drive>Relier à Google Drive</button></div>`;
+ if(!L.length&&!q&&!MesDVD.Sync.relie())h=`<div class="empty"><h2>Retrouve ta collection</h2><p>Relie ton Google Drive une seule fois sur cet appareil. Ta liste arrive toute seule.</p>${errD?`<p class="warn" role="alert">${esc(errD)}</p>`:""}<ol><li>Choisis le <b>compte Gmail de Ma Cave</b>, pas un autre.</li><li>Si Google affiche « application non validée », touche <b>Continuer</b>.</li><li>Accepte l'accès à Google Drive.</li></ol><button class="pri" data-drive>Relier à Google Drive</button></div>`;
  else if(!L.length&&!q)h=`<div class="empty"><h2>La salle est vide</h2><p>Ajoute ton premier film, ou colle une liste de titres pour aller plus vite.</p><button data-new>Ajouter un film</button></div>`;
  else if(home)h=`<div class="cats">${CAT.map(c=>{const n=R.filter(d=>catOf(d)===c[0]).length;return n?band(c,`<span><b>${c[1]}</b><small>${pl(n,"titre")}</small></span>`,"button",` data-go="cat-${c[0]}"`):""}).join("")}</div>`;
  else if(!R.length)h=q&&!L.some(hit)?`<div class="empty"><h2>Pas dans ta collection</h2><p>Aucune fiche ne correspond à « ${esc(q)} ».</p><button data-new>Ajouter ce titre</button></div>`:`<div class="empty"><h2>Rien avec ces filtres</h2><button data-clear>Enlever les filtres</button></div>`;
@@ -339,7 +339,7 @@ $("pok").onclick=async()=>{const id=P.id;try{await jaq.doc(id).set({d:$("pc").to
 $("px").onclick=async()=>{const b=$("px"),id=cur.id;if(!b.dataset.ok){b.dataset.ok=1;b.textContent="Confirmer le retrait";return}await jaq.doc(id).delete();show(id)};
 
 // ---- Google Drive
-const relier=()=>MesDVD.Sync.relier().then(()=>render()).catch(e=>say(e.message));
+const relier=()=>MesDVD.Sync.relier().then(()=>{errD="";render()}).catch(e=>{errD=e.message;if(live().length)say(e.message);else render()});
 const etatDrive=(t,k)=>{$("drv").textContent=t;$("drv").className=k||(MesDVD.Sync.relie()?"":"non")};
 addEventListener("mesdvd-sync",e=>etatDrive(e.detail.t,e.detail.k));
 $("drv").onclick=()=>MesDVD.Sync.valide()&&MesDVD.Sync.relie()?MesDVD.Sync.sync():relier();
