@@ -1,0 +1,86 @@
+/* Mes DVD (appli autonome) : stockage.
+   La liste vit sur l'appareil (IndexedDB) et dans mes-dvd-donnees.json sur Google Drive ; les jaquettes dans mes-dvd-jaquettes.json.
+   Chaque document porte sa date de modification (maj) : à la synchronisation, la version la plus récente gagne.
+   Une suppression laisse une trace { supprime:true, maj } pour que l'autre appareil la reçoive aussi.
+   Même adresse de site que Ma Cave et Mon négoce : toutes les clés sont à part (préfixe « mesdvd »). */
+'use strict';
+(function(){
+const FICHIERS=[{nom:'mes-dvd-donnees.json',cols:['dvd']},{nom:'mes-dvd-jaquettes.json',cols:['jaquettes']}];
+const COLS=FICHIERS.flatMap(f=>f.cols),now=()=>new Date().toISOString(),K=k=>'mesdvd_'+k;
+const idb={db:null,
+  open(){return this.db||(this.db=new Promise((ok,ko)=>{const r=indexedDB.open('mes-dvd',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)}))},
+  async get(k){const d=await this.open();return new Promise((ok,ko)=>{const r=d.transaction('kv').objectStore('kv').get(k);r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)})},
+  async set(k,v){const d=await this.open();return new Promise((ok,ko)=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=()=>ok();t.onerror=t.onabort=()=>ko(t.error)})}};
+const D=Object.fromEntries(COLS.map(c=>[c,{}])),subs={},sale=new Set();
+const ls={get(k){try{return localStorage.getItem(K(k))}catch{return null}},set(k,v){try{localStorage.setItem(K(k),v)}catch{}},del(k){try{localStorage.removeItem(K(k))}catch{}}};
+const avertir=c=>(subs[c]||[]).forEach(cb=>cb({docs:Object.entries(D[c]).filter(([,d])=>!d.supprime).map(([id,d])=>({id,data:()=>d})),empty:false,metadata:{fromCache:false}}));
+function salir(c){sale.add(c);ls.set('sale',[...sale].join())}
+async function garder(c){await idb.set(c,D[c]);avertir(c)}
+function fusion(o){const ch=new Set(),lim=new Date(Date.now()+60000).toISOString();let n=0;
+  for(const c of COLS)for(const [id,d0] of Object.entries(o&&typeof o[c]==='object'&&o[c]||{})){if(!d0||typeof d0!=='object')continue;
+    const d=String(d0.maj||'')>lim?{...d0,maj:now()}:d0,x=D[c][id];if(!x||String(d.maj||'')>String(x.maj||'')){D[c][id]=d;ch.add(c);n++}}
+  return {n,ch}}
+let seq=0;
+async function ecrire(c,id,d){const av=D[c][id];D[c][id]=d;try{salir(c);await garder(c)}catch(e){if(av)D[c][id]=av;else delete D[c][id];throw e}Sync.planifier()}
+const db={collection:c=>({
+    doc:(id=Date.now().toString(36)+(seq++).toString(36)+Math.random().toString(36).slice(2,7))=>({id,set:d=>ecrire(c,id,{...d,maj:now()}),delete:()=>ecrire(c,id,{supprime:true,maj:now()})}),
+    onSnapshot(cb){(subs[c]=subs[c]||[]).push(cb);setTimeout(()=>avertir(c),0)}})};
+
+const API='https://www.googleapis.com/drive/v3/files',UP='https://www.googleapis.com/upload/drive/v3/files';
+const Sync={
+  SCOPE:'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly',
+  CID:'542423062328-qjc7nc5v36f9kbe5p10agt7lk132fuce.apps.googleusercontent.com',
+  token:null,exp:0,timer:null,busy:false,encore:false,dernier:['',''],
+  relie:()=>!!ls.get('relie'),valide(){return this.token&&Date.now()<this.exp},
+  restaurer(){try{const t=JSON.parse(ls.get('tok')||'null');if(t&&t.exp>Date.now()){this.token=t.token;this.exp=t.exp}}catch{}},
+  etat(t,k){this.dernier=[t,k];window.dispatchEvent(new CustomEvent('mesdvd-sync',{detail:{t,k}}))},
+  gis(){if(window.google?.accounts?.oauth2)return Promise.resolve();
+    return new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.onload=ok;s.onerror=()=>{s.remove();ko(new Error('Google est injoignable. Vérifie ta connexion.'))};document.head.append(s)})},
+  relier(){return this.enCours||(this.enCours=this.relier0().finally(()=>{this.enCours=null}))},
+  async relier0(){await this.gis();
+    await new Promise((ok,ko)=>{const c=google.accounts.oauth2.initTokenClient({client_id:this.CID,scope:this.SCOPE,
+      callback:r=>{if(r.error)return ko(new Error('Connexion Google refusée'));this.token=r.access_token;this.exp=Date.now()+((+r.expires_in||3600)-120)*1000;ls.set('tok',JSON.stringify({token:this.token,exp:this.exp}));ls.set('relie','1');ok()},
+      error_callback:e=>ko(new Error(e?.type==='popup_closed'?'Fenêtre Google fermée':'Connexion Google refusée'))});
+      c.requestAccessToken({prompt:this.relie()?'':'consent'})});
+    await this.sync()},
+  async api(u,o={}){const r=await fetch(u,{...o,headers:{...o.headers,Authorization:'Bearer '+this.token}});
+    if(r.status===401){this.token=null;ls.del('tok');throw new Error('reconnecter')}
+    if(!r.ok)throw new Error('Google Drive a répondu '+r.status);return r},
+  async lister(q,n=50){return (await (await this.api(`${API}?q=${encodeURIComponent(q+' and trashed=false')}&spaces=drive&fields=files(id,name,modifiedTime)&orderBy=modifiedTime desc&pageSize=${n}`)).json()).files||[]},
+  async creer(nom,txt){const b='dvd'+Date.now(),T='Content-Type: application/json; charset=UTF-8\r\n\r\n';
+    return (await this.api(UP+'?uploadType=multipart&fields=id,modifiedTime',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body:`--${b}\r\n${T}${JSON.stringify({name:nom,mimeType:'application/json'})}\r\n--${b}\r\n${T}${txt}\r\n--${b}--`})).json()},
+  async remplacer(id,txt){return (await this.api(`${UP}/${id}?uploadType=media&fields=id,modifiedTime`,{method:'PATCH',headers:{'Content-Type':'application/json; charset=UTF-8'},body:txt})).json()},
+  planifier(){if(!this.relie())return;this.etat('Modifié, envoi en cours','run');clearTimeout(this.timer);this.timer=setTimeout(()=>this.sync(),2500)},
+  async sync(){
+    if(!this.relie())return this.etat('Relier à Google Drive','');
+    if(!navigator.onLine)return this.etat('Hors ligne','run');
+    if(!this.valide())return this.etat('Toucher pour reconnecter Drive','err');
+    if(this.busy){this.encore=true;return}
+    this.busy=true;this.etat('Synchronisation…','run');
+    try{
+      for(const F of FICHIERS){const f=(await this.lister(`name='${F.nom}'`,1))[0];
+        if(f&&ls.get('mt_'+F.nom)!==f.modifiedTime){const o=JSON.parse(await (await this.api(`${API}/${f.id}?alt=media`)).text());
+          const {ch}=fusion(o);for(const c of ch)await garder(c);
+          for(const c of F.cols)if(Object.entries(D[c]).some(([id,d])=>String(d.maj||'')>String(o[c]?.[id]?.maj||'')))salir(c)}
+        if(F===FICHIERS[0]){let lus=[];try{lus=JSON.parse(ls.get('lus')||'[]')}catch{} /* fichiers « mes-dvd-ajout… » préparés par Claude : lus une fois */
+          for(const a of await this.lister("name contains 'mes-dvd-ajout'"))if(!lus.includes(a.id)&&a.name.startsWith('mes-dvd-ajout')){const {ch}=fusion(JSON.parse(await (await this.api(`${API}/${a.id}?alt=media`)).text()));for(const c of ch){salir(c);await garder(c)}lus.push(a.id)}
+          ls.set('lus',JSON.stringify(lus))}
+        const vide=F.cols.every(c=>!Object.keys(D[c]).length);let m=f;
+        if(!vide&&(!f||F.cols.some(c=>sale.has(c)))){F.cols.forEach(c=>sale.delete(c));
+          const txt=JSON.stringify({app:'mes-dvd',version:1,date:now(),...Object.fromEntries(F.cols.map(c=>[c,D[c]]))});
+          try{m=f?await this.remplacer(f.id,txt):await this.creer(F.nom,txt)}catch(e){F.cols.forEach(salir);throw e}
+          ls.set('sale',[...sale].join())}
+        if(m)ls.set('mt_'+F.nom,m.modifiedTime)}
+      const mois=now().slice(0,7),nom=`mes-dvd-sauvegarde-${mois}.json`;
+      if(ls.get('mois')!==mois&&Object.keys(D.dvd).length){if(!(await this.lister(`name='${nom}'`,1)).length)await this.creer(nom,JSON.stringify({app:'mes-dvd',version:1,date:now(),dvd:D.dvd}));ls.set('mois',mois)}
+      this.etat('Drive à jour','ok')}
+    catch(e){e.message==='reconnecter'?this.etat('Toucher pour reconnecter Drive','err'):this.etat('Drive : nouvel essai bientôt','err');console.warn(e)}
+    finally{this.busy=false;if(this.encore||sale.size&&this.valide()){const vite=this.encore;this.encore=false;clearTimeout(this.timer);this.timer=setTimeout(()=>this.sync(),vite?800:30000)}}}};
+const pret=(async()=>{for(const c of COLS)try{D[c]=await idb.get(c)||{}}catch{}
+  (ls.get('sale')||'').split(',').filter(c=>COLS.includes(c)).forEach(c=>sale.add(c));
+  try{navigator.storage?.persist?.()}catch{}
+  Sync.restaurer();setTimeout(()=>Sync.sync(),300);if(Sync.relie())Sync.gis().catch(()=>{});
+  let essai=0;document.addEventListener('click',()=>{if(!Sync.relie()||Sync.valide()||Sync.enCours||!navigator.onLine||Date.now()-essai<120000)return;essai=Date.now();Sync.relier().catch(()=>Sync.etat('Toucher pour reconnecter Drive','err'))},true);
+  addEventListener('online',()=>Sync.sync());addEventListener('offline',()=>Sync.sync());document.addEventListener('visibilitychange',()=>{if(!document.hidden)Sync.sync()})})();
+window.MesDVD={db:async()=>{await pret;return db},Sync,idb};
+})();
