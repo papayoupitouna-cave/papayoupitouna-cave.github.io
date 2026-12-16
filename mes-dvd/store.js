@@ -33,14 +33,18 @@ const Sync={
   token:null,exp:0,timer:null,busy:false,encore:false,dernier:['',''],
   relie:()=>!!ls.get('relie'),valide(){return this.token&&Date.now()<this.exp},
   restaurer(){try{const t=JSON.parse(ls.get('tok')||'null');if(t&&t.exp>Date.now()){this.token=t.token;this.exp=t.exp}}catch{}},
+  /* Ma Cave et Mon négoce : même adresse, même identifiant Google, mêmes droits. Leur accès encore valable évite une nouvelle fenêtre. */
+  emprunter(){for(const k of ['mc_tok','negoce_tok'])try{const t=JSON.parse(localStorage.getItem(k)||'null');if(t?.token&&t.exp>Date.now()+60000){this.token=t.token;this.exp=t.exp;return true}}catch{}return false},
   etat(t,k){this.dernier=[t,k];window.dispatchEvent(new CustomEvent('mesdvd-sync',{detail:{t,k}}))},
   gis(){if(window.google?.accounts?.oauth2)return Promise.resolve();
     return new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.onload=ok;s.onerror=()=>{s.remove();ko(new Error('Google est injoignable. Vérifie ta connexion.'))};document.head.append(s)})},
   relier(){return this.enCours||(this.enCours=this.relier0().finally(()=>{this.enCours=null}))},
-  async relier0(){await this.gis();
+  async relier0(){
+    if(!this.valide()&&this.emprunter()){ls.set('relie','1');await this.sync();if(this.valide())return}
+    await this.gis();
     await new Promise((ok,ko)=>{const c=google.accounts.oauth2.initTokenClient({client_id:this.CID,scope:this.SCOPE,
-      callback:r=>{if(r.error)return ko(new Error('Connexion Google refusée'));this.token=r.access_token;this.exp=Date.now()+((+r.expires_in||3600)-120)*1000;ls.set('tok',JSON.stringify({token:this.token,exp:this.exp}));ls.set('relie','1');ok()},
-      error_callback:e=>ko(new Error(e?.type==='popup_closed'?'Fenêtre Google fermée':'Connexion Google refusée'))});
+      callback:r=>{if(r.error)return ko(new Error('Google a refusé l’accès ('+r.error+'). Choisis le même compte que pour Ma Cave et coche les cases demandées.'));this.token=r.access_token;this.exp=Date.now()+((+r.expires_in||3600)-120)*1000;ls.set('tok',JSON.stringify({token:this.token,exp:this.exp}));ls.set('relie','1');ok()},
+      error_callback:e=>ko(new Error(e?.type==='popup_closed'?'La fenêtre Google a été fermée avant la fin. Réessaie.':e?.type==='popup_failed_to_open'?'La fenêtre Google a été bloquée. Ouvre cette page dans Chrome, pas dans Claude, puis réessaie.':'Connexion Google impossible ('+(e?.type||'inconnu')+').'))});
       c.requestAccessToken({prompt:this.relie()?'':'consent'})});
     await this.sync()},
   async api(u,o={}){const r=await fetch(u,{...o,headers:{...o.headers,Authorization:'Bearer '+this.token}});
@@ -79,7 +83,7 @@ const Sync={
 const pret=(async()=>{for(const c of COLS)try{D[c]=await idb.get(c)||{}}catch{}
   (ls.get('sale')||'').split(',').filter(c=>COLS.includes(c)).forEach(c=>sale.add(c));
   try{navigator.storage?.persist?.()}catch{}
-  Sync.restaurer();setTimeout(()=>Sync.sync(),300);if(Sync.relie())Sync.gis().catch(()=>{});
+  Sync.restaurer();setTimeout(()=>Sync.sync(),300);Sync.gis().catch(()=>{});
   let essai=0;document.addEventListener('click',()=>{if(!Sync.relie()||Sync.valide()||Sync.enCours||!navigator.onLine||Date.now()-essai<120000)return;essai=Date.now();Sync.relier().catch(()=>Sync.etat('Toucher pour reconnecter Drive','err'))},true);
   addEventListener('online',()=>Sync.sync());addEventListener('offline',()=>Sync.sync());document.addEventListener('visibilitychange',()=>{if(!document.hidden)Sync.sync()})})();
 window.MesDVD={db:async()=>{await pret;return db},Sync,idb};

@@ -1,5 +1,5 @@
 // Mes DVD — fonctionnement hors ligne. Réseau d'abord (mises à jour immédiates), copie locale si hors ligne.
-const VERSION = 'mes-dvd-v1';
+const VERSION = 'mes-dvd-v2';
 const FICHIERS = ['./', 'index.html', 'store.js', 'catalogue.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'marcellus.woff2', 'jost-400.woff2', 'jost-500.woff2', 'jost-600.woff2'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(FICHIERS.map(f => new Request(f, {cache: 'reload'}))))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('mes-dvd-') && n !== VERSION).map(n => caches.delete(n))))); self.clients.claim(); });
