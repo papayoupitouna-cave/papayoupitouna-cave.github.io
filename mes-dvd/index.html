@@ -85,7 +85,7 @@ dialog #bar{position:sticky;inset:auto 0 0;margin:14px 0 0;max-width:none}#bar s
 <p id="info" role="status">Chargement de ta collection…</p>
 <div id="list"></div>
 <div class="foot"><button id="more" hidden>Afficher la suite</button></div>
-<p class="src">Notes AlloCiné sur 5, relevées en septembre 2026 pour tes premiers titres : moyenne des spectateurs (Public) et de la presse (Critique). Tu peux les changer dans chaque fiche. <span id="cs"></span> Version 3.</p>
+<p class="src">Notes AlloCiné sur 5, relevées en septembre 2026 pour tes premiers titres : moyenne des spectateurs (Public) et de la presse (Critique). Tu peux les changer dans chaque fiche. <span id="cs"></span> Version 4.</p>
 <div class="foot" id="foot" hidden><button id="bulk">Ajouter plusieurs titres</button><button id="save" hidden>Télécharger la sauvegarde</button><button id="catb">Catalogue de films</button><button id="trash">Corbeille</button></div>
 </main>
 <div id="bar" role="status" hidden><span id="bt"></span><button id="undo">Annuler</button><button id="bx" aria-label="Fermer le message">Fermer</button></div>
@@ -135,7 +135,7 @@ const norm=s=>String(s??"").replace(/œ/gi,"oe").replace(/æ/gi,"ae").normalize(
 const key=s=>{const n=norm(s);return n.replace(/^(le|la|les|l|un|une|the) (?=.)/,"")};
 const pl=(n,w)=>n.toLocaleString("fr-FR")+" "+w+(n>1?"s":"");
 const opts=(a,first)=>(first!=null?`<option value="">${first}</option>`:"")+a.map(x=>`<option>${esc(x)}</option>`).join("");
-let col=null,all=new Map(),ready=false,cur=null,last=null,max=200,dead=false,busy=false,snap=null,jaq=null,photos=new Map(),errD="";
+let col=null,all=new Map(),ready=false,cur=null,last=null,max=200,dead=false,busy=false,snap=null,jaq=null,photos=new Map(),errD=MesDVD.Sync.refus||"";
 const live=()=>[...all.values()].filter(d=>!d.x),bin=()=>[...all.values()].filter(d=>d.x).sort((a,b)=>b.x-a.x);
 const fill=(id,d)=>({...d,id});
 // c : date d'ajout, x : date de mise à la corbeille, i : numéro AlloCiné, m : notes saisies à la main
