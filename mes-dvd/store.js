@@ -5,6 +5,7 @@
    Même adresse de site que Ma Cave et Mon négoce : toutes les clés sont à part (préfixe « mesdvd »). */
 'use strict';
 (function(){
+if(/[#&]state=courses\./.test(location.hash)){location.replace('/mes-courses/'+location.hash);return} /* réponse de Google destinée à Mes courses (même identifiant, même adresse de retour) */
 const FICHIERS=[{nom:'mes-dvd-donnees.json',cols:['dvd']},{nom:'mes-dvd-jaquettes.json',cols:['jaquettes']}];
 const COLS=FICHIERS.flatMap(f=>f.cols),now=()=>new Date().toISOString(),K=k=>'mesdvd_'+k;
 const idb={db:null,
