@@ -4,7 +4,7 @@
    Fichier fabriqué à partir de mes-dvd/store.js. */
 'use strict';
 (function(){
-const FICHIERS=[{nom:'mes-courses-donnees.json',cols:['stats','garmin','coeur','seances','matins','tests','sorties','jeu','prev']}];
+const FICHIERS=[{nom:'mes-courses-donnees.json',cols:['stats','garmin','coeur','seances','matins','tests','sorties','jeu','prev'],aj:'mes-courses-ajout'},{nom:'mes-courses-details.json',cols:['detail'],aj:'mes-courses-fiche'}];
 const COLS=FICHIERS.flatMap(f=>f.cols),now=()=>new Date().toISOString(),K=k=>'courses_'+k;
 const idb={db:null,
   open(){return this.db||(this.db=new Promise((ok,ko)=>{const r=indexedDB.open('mes-courses',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)}))},
@@ -78,9 +78,9 @@ const Sync={
         if(f&&ls.get('mt_'+F.nom)!==f.modifiedTime){const o=JSON.parse(await (await this.api(`${API}/${f.id}?alt=media`)).text());
           const {ch}=fusion(o);for(const c of ch)await garder(c);
           for(const c of F.cols)if(Object.entries(D[c]).some(([id,d])=>String(d._m||'')>String(o[c]?.[id]?._m||'')))salir(c)}
-        if(F===FICHIERS[0]){let lus=[];try{lus=JSON.parse(ls.get('lus')||'[]')}catch{} /* fichiers « mes-courses-ajout… » préparés par Claude : lus une fois */
-          for(const a of await this.lister("name contains 'mes-courses-ajout'"))if(!lus.includes(a.id+a.modifiedTime)&&a.name.startsWith('mes-courses-ajout')){const {ch}=fusion(JSON.parse(await (await this.api(`${API}/${a.id}?alt=media`)).text()));for(const c of ch){salir(c);await garder(c)}lus.push(a.id+a.modifiedTime)}
-          ls.set('lus',JSON.stringify(lus))}
+        {const kl=F===FICHIERS[0]?'lus':'lus2';let lus=[];try{lus=JSON.parse(ls.get(kl)||'[]')}catch{} /* fichiers « mes-courses-ajout… » préparés par Claude : lus une fois */
+          for(const a of await this.lister(`name contains '${F.aj}'`))if(!lus.includes(a.id+a.modifiedTime)&&a.name.startsWith(F.aj)){const {ch}=fusion(JSON.parse(await (await this.api(`${API}/${a.id}?alt=media`)).text()));for(const c of ch){salir(c);await garder(c)}lus.push(a.id+a.modifiedTime)}
+          ls.set(kl,JSON.stringify(lus))}
         const vide=F.cols.every(c=>!Object.keys(D[c]).length);let m=f;
         if(!vide&&(!f||F.cols.some(c=>sale.has(c)))){F.cols.forEach(c=>sale.delete(c));
           const txt=JSON.stringify({app:'mes-courses',version:1,date:now(),...Object.fromEntries(F.cols.map(c=>[c,D[c]]))});
